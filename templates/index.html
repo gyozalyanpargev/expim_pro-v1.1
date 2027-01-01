@@ -1,0 +1,765 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193d31">
+  <script>
+    // До отрисовки страницы: иначе тёмная тема мигала бы белым
+    (() => {
+      let theme = null;
+      try { theme = localStorage.getItem('expim-theme'); } catch { /* хранилище запрещено */ }
+      if (theme !== 'dark' && theme !== 'light') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+  <title>EXPIM — управленческая аналитика</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17231e; --muted: #5f6b65; --line: #e1e6e1; --paper: #fff; --canvas: #f1f4f0;
+      --brand: #193d31; --lime: #c9ef74; --lime-ink: #193d31;
+      --green: #1d5b46; --green-soft: #e6f0ea; --red: #b23b38; --red-soft: #fbeceb;
+      --solid: #1d5b46; --solid-hover: #174a39; --danger: #b23b38;
+      --field: #fff; --field-line: #cfd8d1; --hover: #f5f8f5;
+      --table-head: #f7f9f6; --row-line: #eef1ed;
+      --switch: #dfe6e0; --switch-on: #fff;
+      --tip: #17231e; --tip-line: transparent;
+      --series-revenue: #4a86c9; --series-profit: #1f7a55; --grid: #e8ece8; --axis: #aab5ae;
+      --commission: #c4801c; --logistics: #7d5cc0; --ads: #1f9a94;
+      --ozon: #2f6fd0; --wb: #a23b8f;
+      --gap: 12px;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --ink: #e6ede8; --muted: #9fb0a6; --line: #2c3a33; --paper: #18231e; --canvas: #0f1713;
+      --brand: #14271f;
+      --green: #6fd3a3; --green-soft: #1c3329; --red: #f0908a; --red-soft: #3a2220;
+      --solid: #2a7a5c; --solid-hover: #32906d;
+      --field: #111a16; --field-line: #3b4b43; --hover: #22302a;
+      --table-head: #1e2b25; --row-line: #243029;
+      --switch: #111a16; --switch-on: #2b3b34;
+      --tip: #2b3b34; --tip-line: #43564c;
+      --series-revenue: #5b97dd; --series-profit: #2f9e70; --grid: #26332c; --axis: #56675e;
+      --commission: #c98a2b; --logistics: #8f74d6; --ads: #1fa39b;
+      --ozon: #6aa5f5; --wb: #dd7fca;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    /* Страница занимает ровно окно. Прокручиваются только таблицы: .scroll */
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    body { color: var(--ink); background: var(--canvas); font-size: 14px; line-height: 1.35; }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 2px solid #4a86c9; outline-offset: 2px; }
+    .app { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+
+    .bar { display: flex; align-items: center; gap: 26px; padding: 0 22px; height: 56px; color: #fff; background: var(--brand); }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .1em; }
+    .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; color: var(--lime-ink); background: var(--lime); font-size: 17px; font-weight: 800; letter-spacing: 0; }
+    .tabs { display: flex; align-self: stretch; }
+    .tabs button { padding: 0 18px; border: 0; border-bottom: 3px solid transparent; border-top: 3px solid transparent; color: #bcd0c6; background: none; font-weight: 600; }
+    .tabs button:hover { color: #fff; }
+    .tabs button[aria-selected="true"] { color: #fff; border-bottom-color: var(--lime); }
+    .bar :focus-visible { outline-color: var(--lime); outline-offset: -4px; }
+    .actions { display: flex; gap: 8px; margin-left: auto; }
+
+    .button { height: 36px; padding: 0 14px; border: 1px solid transparent; border-radius: 8px; font-weight: 600; white-space: nowrap; }
+    .button:disabled { opacity: .55; cursor: default; }
+    .lime { color: var(--lime-ink); background: var(--lime); }
+    .lime:hover { background: #d8f691; }
+    .glass { color: #fff; border-color: rgba(255,255,255,.35); background: none; }
+    .glass:hover { background: rgba(255,255,255,.1); }
+    .theme { width: 36px; padding: 0 !important; display: grid; place-items: center; }
+    :root[data-theme="dark"] .moon, :root:not([data-theme="dark"]) .sun { display: none; }
+    .solid { color: #fff; background: var(--solid); }
+    .solid:hover { background: var(--solid-hover); }
+    .outline { border-color: var(--field-line); background: var(--paper); }
+    .outline:hover { background: var(--hover); }
+    .danger { color: #fff; background: var(--danger); }
+
+    .filter { display: flex; align-items: center; gap: 10px; padding: 10px 22px 0; }
+    .period { margin: 0 auto 0 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+    .filter label { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
+    input, select { min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--field-line); border-radius: 8px; background: var(--field); }
+    option { color: var(--ink); background: var(--paper); }
+
+    .screen { min-height: 0; padding: var(--gap) 22px 16px; display: grid; gap: var(--gap); }
+    .screen:focus-visible { outline: none; }
+    #screen-overview { grid-template-rows: auto minmax(0, 1fr); }
+    #screen-operations { grid-template-rows: minmax(0, 1fr); }
+
+    .panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+    .panel-head { display: flex; align-items: baseline; gap: 10px; padding: 11px 16px 9px; }
+    .panel-head h2 { margin: 0; font-size: 15px; }
+    .panel-head span { color: var(--muted); font-size: 13px; }
+    .legend { display: flex; gap: 14px; margin-left: auto; }
+    .legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; }
+
+    /* Выручка − себестоимость − расходы = прибыль */
+    .equation { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.05fr); border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+    .term { position: relative; min-width: 0; padding: 11px 18px 12px 26px; }
+    .term[data-sign]::before { content: attr(data-sign); position: absolute; left: -7px; top: 50%; width: 20px; height: 20px; margin-top: -10px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); background: var(--canvas); font-size: 15px; font-weight: 700; line-height: 1; }
+    .term-name { color: var(--muted); font-size: 13px; }
+    .term-value { margin: 2px 0; overflow: hidden; font-size: 23px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; text-overflow: ellipsis; }
+    .term-note { overflow: hidden; color: var(--muted); font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
+    .term.result .term-value { color: var(--green); }
+    .term.stock { border-left: 1px solid var(--line); border-radius: 0 12px 12px 0; background: var(--green-soft); }
+
+    .overview-grid { min-height: 0; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); }
+    .chart-panel { grid-row: 1 / 3; }
+    .chart { position: relative; flex: 1; min-height: 0; margin: 0 10px 8px; }
+    .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .chart text { fill: var(--muted); font-size: 12px; }
+    .chart .value { fill: var(--ink); font-weight: 600; }
+    .tip { position: absolute; z-index: 2; pointer-events: none; padding: 7px 10px; border: 1px solid var(--tip-line); border-radius: 8px; color: #fff; background: var(--tip); font-size: 12.5px; white-space: nowrap; }
+    /* Продажи во всю ширину, под ними остатки и поступления */
+    .operations-grid { min-height: 0; display: grid; grid-template-columns: minmax(0, .6fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--gap); }
+    .sales { grid-column: 1 / 3; }
+    .switch { display: none; padding: 3px; border-radius: 9px; background: var(--switch); }
+    .switch button { flex: 1; height: 32px; border: 0; border-radius: 7px; background: none; font-weight: 600; }
+    .switch button[aria-pressed="true"] { background: var(--switch-on); box-shadow: 0 1px 3px rgba(20,40,30,.18); }
+
+    .scroll { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line); }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; white-space: nowrap; }
+    th, td { padding: 8px 12px; text-align: right; }
+    th:first-child, td:first-child { padding-left: 16px; }
+    th:last-child, td:last-child { padding-right: 16px; }
+    .left { text-align: left; }
+    thead th { position: sticky; top: 0; z-index: 1; color: var(--muted); background: var(--table-head); font-size: 12.5px; font-weight: 600; box-shadow: inset 0 -1px var(--line); }
+    tfoot td { position: sticky; bottom: 0; background: var(--table-head); font-weight: 700; box-shadow: inset 0 1px var(--line); }
+    tbody td { border-bottom: 1px solid var(--row-line); font-variant-numeric: tabular-nums; }
+    tbody tr.row:hover td { background: var(--hover); }
+    .name { font-weight: 600; }
+    td.name { max-width: clamp(130px, 15vw, 280px); overflow: hidden; text-overflow: ellipsis; }
+    .panel:not(.sales) > .scroll td.name { max-width: clamp(110px, 11vw, 280px); }
+    .plus { color: var(--green); font-weight: 700; }
+    .minus { color: var(--red); font-weight: 700; }
+    /* Из чего сложились расходы площадки. Цвета подписаны в заголовках колонок */
+    .key::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 3px; background: var(--key); }
+    tr.has-split td { border-bottom: 0; }
+    .split td { padding-top: 0; padding-bottom: 8px; }
+    .stack { display: flex; gap: 2px; height: 8px; }
+    .stack span { min-width: 2px; background: var(--key); }
+    .stack span:first-child { border-radius: 4px 0 0 4px; }
+    .stack span:last-child { border-radius: 0 4px 4px 0; }
+    .stack span:only-child { border-radius: 4px; }
+    .market::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--ozon); }
+    .market.wb::before { background: var(--wb); }
+    .link { padding: 1px 7px; border: 0; border-radius: 6px; color: var(--green); background: none; font-size: 13px; font-weight: 600; }
+    .link:hover { background: var(--green-soft); }
+    .link.remove { color: var(--red); }
+    .link.remove:hover { background: var(--red-soft); }
+    .lots td { padding: 9px 16px; text-align: left; background: var(--table-head); }
+    .lots span { display: inline-block; margin: 2px 18px 2px 0; }
+    @media (min-width: 861px) { .act { position: sticky; right: 0; z-index: 1; background: var(--paper); box-shadow: inset 1px 0 var(--line), -10px 0 10px -8px rgba(20,40,30,.18); } thead .act { z-index: 2; background: var(--table-head); } tfoot .act { background: var(--table-head); } }
+    .empty { padding: 22px 16px !important; color: var(--muted); text-align: center !important; }
+
+    dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 16px); padding: 0; border: 1px solid var(--tip-line); border-radius: 14px; color: var(--ink); background: var(--paper); box-shadow: 0 24px 70px rgba(10,30,20,.35); overflow: hidden; }
+    dialog::backdrop { background: rgba(15,35,27,.5); }
+    dialog form { padding: 18px 22px 18px; }
+    dialog h2 { margin: 0 0 12px; font-size: 18px; }
+    dialog p { margin: 0 0 16px; }
+    .fields { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 11px 12px; }
+    .fields label { grid-column: span 3; display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+    .fields label.third { grid-column: span 2; }
+    .fields label.wide { grid-column: 1 / -1; }
+    .fields input, .fields select { width: 100%; color: var(--ink); font-size: 14px; }
+    .problem { min-height: 19px; margin: 9px 0 7px; color: var(--red); font-size: 13.5px; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .toast { position: fixed; left: 50%; bottom: 22px; z-index: 5; max-width: calc(100vw - 32px); padding: 11px 18px; border: 1px solid var(--tip-line); border-radius: 10px; color: #fff; background: var(--tip); opacity: 0; transform: translate(-50%, 12px); transition: opacity .2s, transform .2s; pointer-events: none; }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (max-width: 1500px) {
+      th, td { padding-right: 8px; padding-left: 8px; }
+      .act .link { padding: 1px 5px; }
+    }
+    @media (max-width: 1180px) {
+      .term { padding-left: 20px; padding-right: 10px; }
+      .term-value { font-size: 20px; }
+      .term-note .long { display: none; }
+    }
+    /* Узкий экран: вместо длинной страницы — переключатель, на экране одна таблица */
+    @media (max-width: 860px) {
+      :root { --gap: 9px; }
+      .bar { flex-wrap: wrap; gap: 0 12px; height: auto; padding: 8px 12px 0; }
+      .tabs { order: 3; width: 100%; height: 40px; }
+      .tabs button { flex: 1; padding: 0 6px; }
+      .actions .button { height: 34px; padding: 0 11px; }
+      .filter { flex-wrap: wrap; gap: 7px; padding: 9px 12px 0; }
+      .period { width: 100%; font-size: 15px; }
+      .filter label { flex: 1 1 0; gap: 5px; }
+      .filter label input { flex: 1; width: 100%; padding: 0 5px; font-size: 13px; }
+      .filter .button { flex: 1; padding: 0 10px; }
+      .screen { padding: var(--gap) 12px 12px; }
+      .equation { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .term { grid-column: span 2; padding: 7px 8px 7px 12px; }
+      .term.result, .term.stock { grid-column: span 3; border-top: 1px solid var(--line); }
+      .term.stock { border-radius: 0 0 12px 0; }
+      .term[data-sign]::before { left: -9px; }
+      .term.result::before { left: 3px !important; top: 17px !important; background: none !important; }
+      .term.result { padding-left: 24px; }
+      .term-value { font-size: 16px; }
+      .term:not(.result):not(.stock) .term-note { display: none; }
+      #screen-overview { grid-template-rows: auto auto minmax(0, 1fr); }
+      #screen-overview .switch { display: flex; }
+      .overview-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+      .chart-panel { grid-row: auto; }
+      .overview-grid > .panel:not(.shown) { display: none; }
+      dialog form { padding: 14px 16px; }
+    }
+    @media (max-width: 480px), (max-width: 860px) and (max-height: 700px) { .brand-name { display: none; } }
+    /* Узкое или низкое окно: из трёх таблиц операций видна одна, но целиком */
+    @media (max-width: 860px), (max-height: 560px) {
+      #screen-operations { grid-template-rows: auto minmax(0, 1fr); }
+      #screen-operations .switch { display: flex; }
+      .operations-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+      .sales { grid-column: auto; }
+      .operations-grid > .panel:not(.shown) { display: none; }
+    }
+    /* Низкое окно: убираем пояснения, таблицам остаётся место */
+    @media (max-height: 520px) {
+      .bar { height: auto; min-height: 44px; }
+      .term { padding-top: 5px; padding-bottom: 5px; }
+      .term-note { display: none; }
+      .term-value { font-size: 17px; }
+      .filter { padding-top: 6px; }
+      .panel-head { padding-top: 6px; padding-bottom: 5px; }
+      dialog form { padding: 10px 16px; }
+      dialog h2 { margin-bottom: 6px; }
+      .fields { gap: 6px 12px; }
+      .fields label.compact { grid-column: span 2; }
+      .fields label.wide { grid-column: span 2; }
+      .problem { margin: 4px 0; }
+    }
+    /* Телефон боком: всё служебное в одну строку */
+    @media (max-height: 520px) and (min-width: 600px) and (max-width: 860px) {
+      .bar { flex-wrap: nowrap; padding: 0 12px; }
+      .tabs { order: 0; width: auto; }
+      .tabs button { padding: 0 14px; }
+      .filter { flex-wrap: nowrap; }
+      .period { width: auto; font-size: 13px; }
+      .filter label { flex: 0 1 auto; }
+      .filter .button { flex: none; height: 32px; }
+      .filter input { height: 32px; }
+      .equation { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      .term, .term.result, .term.stock { grid-column: auto; border-top: 0; padding: 4px 6px 4px 16px; }
+      .term.result::before { left: -7px !important; top: 50% !important; }
+      .term.stock { border-radius: 0 12px 12px 0; }
+      .switch button { height: 26px; }
+      .screen { padding-bottom: 8px; }
+      :root { --gap: 6px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="bar">
+      <div class="brand"><span class="brand-mark">e</span><span class="brand-name">EXPIM</span></div>
+      <nav class="tabs" role="tablist" aria-label="Разделы">
+        <button id="tab-overview" role="tab" aria-controls="screen-overview" aria-selected="true" tabindex="0" type="button">Обзор</button>
+        <button id="tab-operations" role="tab" aria-controls="screen-operations" aria-selected="false" tabindex="-1" type="button">Продажи и склад</button>
+      </nav>
+      <div class="actions">
+        <button class="button glass theme" type="button" id="themeToggle"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path class="moon" d="M16.6 12.2A7 7 0 0 1 7.8 3.4a7 7 0 1 0 8.8 8.800Z" fill="currentColor"/><g class="sun" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="3.3" fill="currentColor"/><path d="M10 1.800v2M10 16.200v2M1.8 10h2M16.2 10h2M4.2 4.200l1.4 1.400M14.4 14.400l1.4 1.400M15.8 4.200l-1.4 1.400M5.6 14.400l-1.4 1.4"/></g></svg></button>
+        <button class="button glass" type="button" id="newPurchase">+ Поступление</button>
+        <button class="button lime" type="button" id="newSale">+ Продажа</button>
+      </div>
+    </header>
+
+    <form class="filter" id="filterForm">
+      <h1 class="period" id="periodLabel">Весь период</h1>
+      <label>С <input type="date" id="dateFrom" aria-label="С даты"></label>
+      <label>по <input type="date" id="dateTo" aria-label="По дату"></label>
+      <button class="button solid" type="submit">Показать</button>
+      <button class="button outline" type="button" id="resetFilter">Весь период</button>
+      <button class="button outline" type="button" id="resetData">Вернуть к ТЗ</button>
+    </form>
+
+    <main class="screen" id="screen-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+      <section class="equation" aria-label="Как получилась прибыль">
+        <div class="term"><div class="term-name">Выручка</div><div class="term-value" id="revenueValue">—</div><div class="term-note" id="revenueNote"></div></div>
+        <div class="term" data-sign="−"><div class="term-name">Себестоимость</div><div class="term-value" id="cogsValue">—</div><div class="term-note">по FIFO</div></div>
+        <div class="term" data-sign="−"><div class="term-name">Расходы</div><div class="term-value" id="expensesValue">—</div><div class="term-note"><span class="long">комиссия, логистика, реклама</span>&nbsp;</div></div>
+        <div class="term result" data-sign="="><div class="term-name">Прибыль</div><div class="term-value" id="profitValue">—</div><div class="term-note" id="marginValue"></div></div>
+        <div class="term stock"><div class="term-name" id="stockDate">Остаток</div><div class="term-value" id="stockValue">—</div><div class="term-note" id="stockNote"></div></div>
+      </section>
+      <div class="switch" data-switch="overview-grid">
+        <button type="button" aria-pressed="true">Динамика</button><button type="button" aria-pressed="false">Товары</button><button type="button" aria-pressed="false">Площадки</button>
+      </div>
+      <div class="overview-grid" id="overview-grid">
+        <section class="panel chart-panel shown">
+          <div class="panel-head"><h2 id="chartTitle">По дням</h2><div class="legend"><span><i style="background:var(--series-revenue)"></i>Выручка</span><span><i style="background:var(--series-profit)"></i>Прибыль</span></div></div>
+          <div class="chart" id="chart"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Товары</h2></div>
+          <div class="scroll" tabindex="0" aria-label="Таблица товаров"><table>
+            <thead><tr><th class="left">Товар</th><th>Шт.</th><th>Выручка</th><th>Себест.</th><th>Расходы</th><th>Прибыль</th><th>Маржа</th></tr></thead>
+            <tbody id="productsBody"></tbody>
+          </table></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Площадки</h2></div>
+          <div class="scroll" tabindex="0" aria-label="Таблица площадок"><table>
+            <thead><tr><th class="left">Площадка</th><th>Выручка</th><th><span class="key" style="--key:var(--commission)">Комиссия</span></th><th><span class="key" style="--key:var(--logistics)">Логистика</span></th><th><span class="key" style="--key:var(--ads)">Реклама</span></th><th>Прибыль</th><th>Маржа</th></tr></thead>
+            <tbody id="marketsBody"></tbody>
+          </table></div>
+        </section>
+      </div>
+    </main>
+
+    <main class="screen" id="screen-operations" role="tabpanel" aria-labelledby="tab-operations" tabindex="0" hidden>
+      <div class="switch" data-switch="operations-grid">
+        <button type="button" aria-pressed="true">Продажи</button><button type="button" aria-pressed="false">Остатки</button><button type="button" aria-pressed="false">Поступления</button>
+      </div>
+      <div class="operations-grid" id="operations-grid">
+        <section class="panel sales shown">
+          <div class="panel-head"><h2>Продажи</h2><span id="salesCount"></span></div>
+          <div class="scroll" tabindex="0" aria-label="Таблица продаж"><table>
+            <thead><tr><th class="left">Дата</th><th class="left">Площадка</th><th class="left">Товар</th><th>Шт.</th><th>Цена</th><th>Выручка</th><th>Себестоимость</th><th>Расходы</th><th>Прибыль</th><th class="act">Действия</th></tr></thead>
+            <tbody id="salesBody"></tbody>
+            <tfoot id="salesFoot"></tfoot>
+          </table></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Остатки</h2><span id="stockOn"></span></div>
+          <div class="scroll" tabindex="0" aria-label="Таблица остатков"><table>
+            <thead><tr><th class="left">Товар</th><th>Партий</th><th>Остаток</th><th>Стоимость</th></tr></thead>
+            <tbody id="stockBody"></tbody>
+            <tfoot id="stockFoot"></tfoot>
+          </table></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Поступления</h2><span id="purchasesCount"></span></div>
+          <div class="scroll" tabindex="0" aria-label="Таблица поступлений"><table>
+            <thead><tr><th class="left">Дата</th><th class="left">Товар</th><th>Шт.</th><th>Цена</th><th>Сумма</th><th class="act">Действия</th></tr></thead>
+            <tbody id="purchasesBody"></tbody>
+            <tfoot id="purchasesFoot"></tfoot>
+          </table></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="saleDialog" aria-labelledby="saleTitle"><form id="saleForm" novalidate>
+    <h2 id="saleTitle">Новая продажа</h2>
+    <div class="fields">
+      <label class="compact">Дата<input name="sale_date" type="date" required></label>
+      <label class="compact">Площадка<select name="marketplace"><option>Ozon</option><option>Wildberries</option></select></label>
+      <label class="compact wide">Товар<select name="product_name" id="saleProduct" required></select></label>
+      <label class="compact">Количество, шт.<input name="qty" type="number" min="1" step="1" inputmode="numeric" required></label>
+      <label class="compact">Цена за штуку, ₽<input name="unit_price" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+      <label class="third">Комиссия, ₽<input name="commission" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+      <label class="third">Логистика, ₽<input name="logistics" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+      <label class="third">Реклама, ₽<input name="ads" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+    </div>
+    <div class="problem" role="alert"></div>
+    <div class="dialog-actions"><button class="button outline" type="button" data-close>Отмена</button><button class="button solid" type="submit">Сохранить продажу</button></div>
+  </form></dialog>
+
+  <dialog id="purchaseDialog" aria-labelledby="purchaseTitle"><form id="purchaseForm" novalidate>
+    <h2 id="purchaseTitle">Новое поступление</h2>
+    <div class="fields">
+      <label>Дата<input name="purchase_date" type="date" required></label>
+      <label>Товар<input name="product_name" list="productOptions" maxlength="100" autocomplete="off" placeholder="Выберите или впишите новый" required></label>
+      <label>Количество, шт.<input name="qty" type="number" min="1" step="1" inputmode="numeric" required></label>
+      <label>Цена закупки за штуку, ₽<input name="unit_cost" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+    </div>
+    <div class="problem" role="alert"></div>
+    <div class="dialog-actions"><button class="button outline" type="button" data-close>Отмена</button><button class="button solid" type="submit">Сохранить поступление</button></div>
+    <datalist id="productOptions"></datalist>
+  </form></dialog>
+
+  <dialog id="removeDialog" aria-labelledby="removeTitle"><form id="removeForm">
+    <h2 id="removeTitle">Удалить операцию?</h2>
+    <p id="removeText"></p>
+    <div class="problem" role="alert"></div>
+    <div class="dialog-actions"><button class="button outline" type="button" data-close>Оставить</button><button class="button danger" type="submit">Удалить</button></div>
+  </form></dialog>
+
+  <dialog id="resetDialog" aria-labelledby="resetTitle"><form id="resetForm">
+    <h2 id="resetTitle">Вернуть данные к ТЗ?</h2>
+    <p>Все ваши поступления и продажи будут удалены. Останутся только данные из задания: 3 поступления и 3 продажи. Копия текущей базы сохранится в папке data.</p>
+    <div class="problem" role="alert"></div>
+    <div class="dialog-actions"><button class="button outline" type="button" data-close>Отмена</button><button class="button danger" type="submit">Вернуть к ТЗ</button></div>
+  </form></dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const whole = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+    const exact = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const count = value => whole.format(value);
+    // Копейки показываем, только когда они есть
+    const rub = cents => `${(cents % 100 ? exact : whole).format(cents / 100).replace('-', '−')} ₽`;
+    // Суммы от 100 тысяч округляем до рубля, точная видна при наведении и в расчёте продажи
+    const brief = cents => Math.abs(cents) < 1e7 ? rub(cents) : `<span title="${rub(cents)}">${rub(Math.round(cents / 100) * 100)}</span>`;
+    const axis = new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 });
+    const dateText = (value, options = { day: '2-digit', month: '2-digit', year: 'numeric' }) => new Intl.DateTimeFormat('ru-RU', options).format(new Date(`${value}T12:00:00`));
+    const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+    const plural = (n, one, few, many) => n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+    const profit = (cents, money = rub) => `<span class="${cents < 0 ? 'minus' : 'plus'}">${money(cents)}</span>`;
+    const percent = value => `${value.toLocaleString('ru-RU', { maximumFractionDigits: 2 }).replace('-', '−')}%`;
+    const today = () => { const now = new Date(); return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+    const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+
+    let data = null;               // последний отчёт
+    let filter = { from: '', to: '' };  // применённый период
+    let sales = [], purchases = [];
+    let toastTimer;
+
+    function showToast(message) {
+      $('toast').textContent = message;
+      $('toast').classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3500);
+    }
+
+    async function api(url, options = {}) {
+      let response;
+      try { response = await fetch(url, options); }
+      catch { throw new Error('Нет связи с сервером. Проверьте, что программа запущена, и повторите.'); }
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Сервер не смог выполнить запрос. Повторите.');
+      return body;
+    }
+
+    function query(extra = {}) {
+      const params = new URLSearchParams(extra);
+      if (filter.from) params.set('date_from', filter.from);
+      if (filter.to) params.set('date_to', filter.to);
+      return params.toString();
+    }
+
+    // --- вывод -------------------------------------------------------------
+    const emptyRow = (columns, text) => `<tr><td class="empty" colspan="${columns}">${text}</td></tr>`;
+    const moreRow = (columns, shown, total, kind) => shown < total
+      ? `<tr><td class="empty" colspan="${columns}"><button class="link" type="button" data-more="${kind}">Показать ещё, сейчас ${count(shown)} из ${count(total)}</button></td></tr>` : '';
+
+    function render() {
+      const totals = data.totals;
+      const { from, to } = data.range;
+      const span = from ? `${dateText(from)} – ${dateText(to)}` : 'операций пока нет';
+      $('periodLabel').textContent = filter.from || filter.to ? span : `Весь период: ${span}`;
+      $('revenueValue').innerHTML = brief(totals.revenue_cents);
+      $('revenueNote').textContent = `${count(totals.sales_count)} ${plural(totals.sales_count, 'продажа', 'продажи', 'продаж')}, ${count(totals.qty)} шт.`;
+      $('revenueNote').title = $('revenueNote').textContent;
+      $('cogsValue').innerHTML = brief(totals.cogs_cents);
+      $('expensesValue').innerHTML = brief(totals.expenses_cents);
+      $('profitValue').innerHTML = brief(totals.profit_cents);
+      $('profitValue').style.color = totals.profit_cents < 0 ? 'var(--red)' : '';
+      $('marginValue').textContent = `маржа ${percent(totals.margin_percent)}`;
+      const stockDay = to ? `на ${dateText(to)}` : '';
+      $('stockDate').textContent = `Остаток ${stockDay}`;
+      $('stockOn').textContent = stockDay;
+      $('stockValue').innerHTML = brief(data.stock_value_cents);
+      $('stockNote').textContent = `${count(data.stock_qty)} шт. на складе`;
+
+      $('productsBody').innerHTML = data.products.map(item => `<tr class="row"><td class="left name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</td><td>${count(item.qty)}</td><td>${brief(item.revenue_cents)}</td><td>${brief(item.cogs_cents)}</td><td>${brief(item.expenses_cents)}</td><td>${profit(item.profit_cents, brief)}</td><td>${percent(item.margin_percent)}</td></tr>`).join('') || emptyRow(7, 'За этот период продаж нет');
+      $('marketsBody').innerHTML = data.marketplaces.map(item => `<tr class="row${item.expenses_cents ? ' has-split' : ''}"><td class="left">${market(item.name)}</td><td>${brief(item.revenue_cents)}</td><td>${brief(item.commission_cents)}</td><td>${brief(item.logistics_cents)}</td><td>${brief(item.ads_cents)}</td><td>${profit(item.profit_cents, brief)}</td><td>${percent(item.margin_percent)}</td></tr>${expenseBar(item)}`).join('') || emptyRow(7, 'За этот период продаж нет');
+
+      renderSales();
+      renderPurchases();
+      $('stockBody').innerHTML = data.stock.map(item => `<tr class="row"><td class="left name" title="${escapeHtml(item.product_name)}">${escapeHtml(item.product_name)}</td><td>${count(item.lots)}</td><td>${count(item.qty)} шт.</td><td>${brief(item.value_cents)}</td></tr>`).join('') || emptyRow(4, 'На эту дату склад пуст');
+      $('stockFoot').innerHTML = data.stock.length ? `<tr><td class="left">Всего</td><td>${count(data.stock_lots_count)}</td><td>${count(data.stock_qty)} шт.</td><td>${brief(data.stock_value_cents)}</td></tr>` : '';
+
+      $('productOptions').innerHTML = data.products_catalog.map(item => `<option value="${escapeHtml(item.name)}"></option>`).join('');
+      fitValues();
+      drawChart();
+    }
+
+    /** Крупная сумма уменьшает шрифт, но никогда не обрезается. */
+    function fitValues() {
+      for (const value of document.querySelectorAll('.term-value, .term-note')) {
+        value.style.fontSize = '';
+        let size = parseFloat(getComputedStyle(value).fontSize);
+        while (value.scrollWidth > value.clientWidth && size > 9) value.style.fontSize = `${size -= .5}px`;
+      }
+    }
+
+    /** Полоска расходов площадки: доли комиссии, логистики и рекламы. */
+    function expenseBar(item) {
+      if (!item.expenses_cents) return '';
+      const parts = [['commission', 'комиссия'], ['logistics', 'логистика'], ['ads', 'реклама']]
+        .map(([key, name]) => ({ key, name, cents: item[`${key}_cents`] })).filter(part => part.cents);
+      const share = part => percent(Math.round(part.cents * 1000 / item.expenses_cents) / 10);
+      const label = `Расходы ${item.name} ${rub(item.expenses_cents)}: ${parts.map(part => `${part.name} ${share(part)}`).join(', ')}`;
+      return `<tr class="split"><td colspan="7"><div class="stack" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${parts.map(part => `<span style="flex:${part.cents} 0 0;--key:var(--${part.key})"></span>`).join('')}</div></td></tr>`;
+    }
+
+    const market = name => `<span class="market ${name === 'Wildberries' ? 'wb' : ''}">${escapeHtml(name)}</span>`;
+    const actions = (kind, id) => `<button class="link" type="button" data-edit="${kind}" data-id="${id}">Изменить</button><button class="link remove" type="button" data-remove="${kind}" data-id="${id}">Удалить</button>`;
+
+    function renderSales() {
+      const totals = data.totals;
+      $('salesCount').textContent = `${count(totals.sales_count)} ${plural(totals.sales_count, 'операция', 'операции', 'операций')}`;
+      $('salesBody').innerHTML = (sales.map(sale => `
+        <tr class="row"><td class="left">${dateText(sale.date)}</td><td class="left">${market(sale.marketplace)}</td><td class="left name" title="${escapeHtml(sale.product_name)}">${escapeHtml(sale.product_name)}</td>
+          <td>${count(sale.qty)}</td><td>${brief(sale.unit_price_cents)}</td><td>${brief(sale.revenue_cents)}</td><td>${brief(sale.cogs_cents)}</td><td>${brief(sale.expenses_cents)}</td><td>${profit(sale.profit_cents, brief)}</td>
+          <td class="act"><button class="link" type="button" data-lots="${sale.id}" aria-expanded="false">Расчёт</button>${actions('sale', sale.id)}</td></tr>
+        <tr class="lots" id="lots-${sale.id}" hidden><td colspan="10">
+          <span><b>Списано по FIFO:</b></span>${sale.allocations.map(lot => `<span>партия от ${dateText(lot.purchase_date)}: ${count(lot.qty)} × ${rub(lot.unit_cost_cents)} = ${rub(lot.total_cost_cents)}</span>`).join('')}<br>
+          <span><b>Расходы:</b></span><span>комиссия ${rub(sale.commission_cents)}</span><span>логистика ${rub(sale.logistics_cents)}</span><span>реклама ${rub(sale.ads_cents)}</span></td></tr>`).join('')
+        || emptyRow(10, 'За этот период продаж нет')) + moreRow(10, sales.length, totals.sales_count, 'sales');
+      $('salesFoot').innerHTML = sales.length ? `<tr><td class="left" colspan="3">Всего за период</td><td>${count(totals.qty)}</td><td></td><td>${brief(totals.revenue_cents)}</td><td>${brief(totals.cogs_cents)}</td><td>${brief(totals.expenses_cents)}</td><td>${profit(totals.profit_cents, brief)}</td><td class="act"></td></tr>` : '';
+    }
+
+    function renderPurchases() {
+      const total = data.purchases_total;
+      $('purchasesCount').textContent = `${count(total.count)} ${plural(total.count, 'партия', 'партии', 'партий')}`;
+      $('purchasesBody').innerHTML = (purchases.map(item => `<tr class="row"><td class="left">${dateText(item.date)}</td><td class="left name" title="${escapeHtml(item.product_name)}">${escapeHtml(item.product_name)}</td><td>${count(item.qty)}</td><td>${brief(item.unit_cost_cents)}</td><td>${brief(item.total_cost_cents)}</td><td class="act">${actions('purchase', item.id)}</td></tr>`).join('')
+        || emptyRow(6, 'За этот период поступлений нет')) + moreRow(6, purchases.length, total.count, 'purchases');
+      $('purchasesFoot').innerHTML = purchases.length ? `<tr><td class="left" colspan="2">Всего за период</td><td>${count(total.qty)}</td><td></td><td>${brief(total.cost_cents)}</td><td class="act"></td></tr>` : '';
+    }
+
+    // --- график ------------------------------------------------------------
+    /** Пропущенные дни и месяцы тоже стоят на оси: иначе разрыв в продажах не виден. */
+    function filledTimeline() {
+      const { by, points } = data.timeline;
+      if (!points.length) return [];
+      const known = new Map(points.map(point => [point.date, point]));
+      const result = [];
+      const cursor = new Date(`${by === 'day' ? points[0].date : `${points[0].date}-01`}T12:00:00Z`);
+      const last = points.at(-1).date;
+      const size = by === 'day' ? 10 : 7;
+      for (let key; (key = cursor.toISOString().slice(0, size)) <= last;) {
+        result.push(known.get(key) || { date: key, revenue_cents: 0, profit_cents: 0 });
+        if (by === 'day') cursor.setUTCDate(cursor.getUTCDate() + 1); else cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+      }
+      return result;
+    }
+
+    const shortDate = date => date.length > 7 ? dateText(date, { day: 'numeric', month: 'short' }) : dateText(`${date}-01`, { month: 'short', year: '2-digit' });
+
+    function drawChart() {
+      const box = $('chart');
+      const width = box.clientWidth, height = box.clientHeight;
+      if (!data || width < 50 || height < 50) return;
+      $('chartTitle').textContent = data.timeline.by === 'day' ? 'По дням' : 'По месяцам';
+      const points = filledTimeline();
+      if (!points.length) { box.innerHTML = '<div class="empty">За этот период продаж нет</div>'; return; }
+      const values = points.flatMap(point => [point.revenue_cents, point.profit_cents]);
+      const high = Math.max(...values, 1), low = Math.min(...values, 0);
+      const rough = (high - low) / Math.max(2, Math.floor(height / 60)), power = 10 ** Math.floor(Math.log10(rough));
+      const step = [1, 2, 5, 10].map(n => n * power).find(n => n >= rough);
+      const top = Math.ceil(high / step) * step, bottom = Math.floor(low / step) * step;
+      const area = { left: 62, right: width - 6, top: 18, bottom: height - 24 };
+      const y = value => area.top + (top - value) / (top - bottom) * (area.bottom - area.top);
+      const group = (area.right - area.left) / points.length;
+      const bar = Math.max(1.5, Math.min(34, group * .36));
+      const every = Math.ceil(58 / group);
+      let grid = '', bars = '', labels = '', hits = '';
+      for (let value = bottom; value <= top + step / 2; value += step) {
+        grid += `<line x1="${area.left}" x2="${area.right}" y1="${y(value)}" y2="${y(value)}" stroke="${Math.abs(value) < step / 2 ? 'var(--axis)' : 'var(--grid)'}"/><text x="${area.left - 8}" y="${y(value) + 4}" text-anchor="end">${axis.format(value / 100).replace('-', '−')}</text>`;
+      }
+      const column = (x, value, color) => {
+        if (!value) return '';
+        const from = y(0), to = y(value), size = Math.abs(to - from), r = Math.min(4, bar / 2, size), sign = value > 0 ? 1 : -1;
+        return `<path d="M${x} ${from}V${to + sign * r}Q${x} ${to} ${x + r} ${to}H${x + bar - r}Q${x + bar} ${to} ${x + bar} ${to + sign * r}V${from}Z" fill="${color}"/>`;
+      };
+      points.forEach((point, index) => {
+        const middle = area.left + group * (index + .5);
+        bars += column(middle - bar - 1, point.revenue_cents, 'var(--series-revenue)') + column(middle + 1, point.profit_cents, 'var(--series-profit)');
+        if (group > 118 && point.revenue_cents) {
+          bars += `<text class="value" x="${middle - 3}" y="${y(point.revenue_cents) - 6}" text-anchor="end">${rub(point.revenue_cents)}</text><text class="value" x="${middle + 3}" y="${y(Math.max(0, point.profit_cents)) - 6}">${rub(point.profit_cents)}</text>`;
+        }
+        if (index % every === 0) labels += `<text x="${middle}" y="${height - 6}" text-anchor="middle">${shortDate(point.date)}</text>`;
+        hits += `<rect data-point="${index}" x="${area.left + group * index}" y="${area.top}" width="${group}" height="${area.bottom - area.top}" fill="transparent"/>`;
+      });
+      box.innerHTML = `<svg role="img" aria-label="Выручка и прибыль ${data.timeline.by === 'day' ? 'по дням' : 'по месяцам'}. Те же операции есть в разделе «Продажи и склад».">${grid}${bars}${labels}${hits}</svg><div class="tip" hidden></div>`;
+      const tip = box.querySelector('.tip');
+      box.onpointermove = event => {
+        const point = points[event.target.dataset?.point];
+        tip.hidden = !point;
+        if (!point) return;
+        tip.innerHTML = `<b>${shortDate(point.date)}</b><br>Выручка ${rub(point.revenue_cents)}<br>Прибыль ${rub(point.profit_cents)}`;
+        const frame = box.getBoundingClientRect(), x = event.clientX - frame.left;
+        tip.style.left = `${Math.max(0, Math.min(width - tip.offsetWidth, x - tip.offsetWidth / 2))}px`;
+        tip.style.top = `${Math.max(0, event.clientY - frame.top - tip.offsetHeight - 12)}px`;
+      };
+      box.onpointerleave = () => { tip.hidden = true; };
+    }
+    new ResizeObserver(() => { fitValues(); drawChart(); }).observe($('chart'));
+    window.addEventListener('resize', fitValues);
+
+    // --- загрузка и период ---------------------------------------------------
+    async function load(next = filter) {
+      const previous = filter;
+      filter = next;
+      try { data = await api(`/api/dashboard?${query()}`); }
+      catch (error) { filter = previous; throw error; }
+      $('dateFrom').value = filter.from;
+      $('dateTo').value = filter.to;
+      sales = data.sales;
+      purchases = data.purchases;
+      render();
+    }
+    const tryLoad = next => load(next).catch(error => showToast(error.message));
+
+    $('filterForm').addEventListener('submit', event => {
+      event.preventDefault();
+      if (!$('dateFrom').validity.valid || !$('dateTo').validity.valid) return showToast('Впишите дату целиком: день, месяц и год.');
+      tryLoad({ from: $('dateFrom').value, to: $('dateTo').value });
+    });
+    $('resetFilter').addEventListener('click', () => { $('filterForm').reset(); tryLoad({ from: '', to: '' }); });
+
+    document.addEventListener('click', async event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      const { lots, edit, remove, more } = button.dataset;
+      if (lots) {
+        const row = $(`lots-${lots}`);
+        row.hidden = !row.hidden;
+        button.setAttribute('aria-expanded', String(!row.hidden));
+      } else if (edit) {
+        openForm(edit, find(edit, button.dataset.id));
+      } else if (remove) {
+        openRemove(remove, find(remove, button.dataset.id));
+      } else if (more) {
+        button.disabled = true;
+        try {
+          const list = more === 'sales' ? sales : purchases;
+          list.push(...await api(`/api/${more}?${query({ offset: list.length })}`));
+          if (more === 'sales') renderSales(); else renderPurchases();
+        } catch (error) { button.disabled = false; showToast(error.message); }
+      } else if ('close' in button.dataset) {
+        button.closest('dialog').close();
+      }
+    });
+    const find = (kind, id) => (kind === 'sale' ? sales : purchases).find(item => item.id === Number(id));
+
+    // --- формы ---------------------------------------------------------------
+    const forms = {
+      sale: { dialog: $('saleDialog'), form: $('saleForm'), title: $('saleTitle'), url: '/api/sales', date: 'sale_date', texts: ['Новая продажа', 'Изменить продажу'],
+        fill: item => ({ sale_date: item.date, marketplace: item.marketplace, product_name: item.product_name, qty: item.qty, unit_price: item.unit_price_cents / 100, commission: item.commission_cents / 100, logistics: item.logistics_cents / 100, ads: item.ads_cents / 100 }) },
+      purchase: { dialog: $('purchaseDialog'), form: $('purchaseForm'), title: $('purchaseTitle'), url: '/api/purchases', date: 'purchase_date', texts: ['Новое поступление', 'Изменить поступление'],
+        fill: item => ({ purchase_date: item.date, product_name: item.product_name, qty: item.qty, unit_cost: item.unit_cost_cents / 100 }) },
+    };
+    const problem = (form, text) => { form.querySelector('.problem').textContent = text; };
+
+    function openForm(kind, item) {
+      if (!data) return showToast('Отчёт ещё не загружен. Обновите страницу.');
+      const { dialog, form, title, texts, fill, date } = forms[kind];
+      form.reset();
+      problem(form, '');
+      if (kind === 'sale') {
+        $('saleProduct').innerHTML = data.products_catalog.map(product => `<option value="${escapeHtml(product.name)}">${escapeHtml(product.name)} (есть ${count(product.available)} шт.)</option>`).join('');
+      }
+      title.textContent = texts[item ? 1 : 0];
+      form.elements[date].max = today();
+      form.elements[date].value = today();
+      if (item) for (const [name, value] of Object.entries(fill(item))) form.elements[name].value = value;
+      form.dataset.id = item ? item.id : '';
+      form.dataset.key = newKey();
+      dialog.showModal();
+    }
+    $('newSale').addEventListener('click', () => openForm('sale'));
+    $('newPurchase').addEventListener('click', () => openForm('purchase'));
+
+    /** Отправка с одной нажатой кнопкой: второй щелчок до ответа ничего не делает. */
+    async function send(dialog, form, request, after = filter, explainPeriod = true) {
+      const button = form.querySelector('[type="submit"]');
+      if (button.disabled) return;
+      button.disabled = true;
+      problem(form, '');
+      try {
+        const result = await request();
+        dialog.close();
+        const widened = explainPeriod && (after.from !== filter.from || after.to !== filter.to);
+        showToast(result.message + (widened ? '. Период расширен, чтобы операция была видна.' : ''));
+        await tryLoad(after);
+      } catch (error) { problem(form, error.message); }
+      finally { button.disabled = false; }
+    }
+
+    for (const [kind, { dialog, form, url, date }] of Object.entries(forms)) {
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const wrong = [...form.elements].find(field => field.willValidate && !field.validity.valid);
+        if (wrong) { problem(form, `${wrong.closest('label').firstChild.textContent.trim()}: ${wrong.validationMessage}`); wrong.focus(); return; }
+        // Пустые необязательные поля не отправляем: сервер считает их нулём
+        const values = Object.fromEntries([...new FormData(form)].filter(([, value]) => value !== ''));
+        const id = form.dataset.id, day = values[date];
+        // Операция за пределами выбранного периода должна быть видна после сохранения
+        const after = { from: filter.from && day < filter.from ? day : filter.from, to: filter.to && day > filter.to ? day : filter.to };
+        send(dialog, form, () => api(id ? `${url}/${id}` : url, {
+          method: id ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': form.dataset.key },
+          body: JSON.stringify(values),
+        }), after);
+      });
+    }
+
+    let removing = null;
+    function openRemove(kind, item) {
+      removing = `${forms[kind].url}/${item.id}`;
+      $('removeText').textContent = `${kind === 'sale' ? 'Продажа' : 'Поступление'} от ${dateText(item.date)}: ${item.product_name}, ${count(item.qty)} шт. на ${rub(kind === 'sale' ? item.revenue_cents : item.total_cost_cents)}. Вернуть её будет нельзя.`;
+      problem($('removeForm'), '');
+      $('removeDialog').showModal();
+    }
+    $('removeForm').addEventListener('submit', event => {
+      event.preventDefault();
+      send($('removeDialog'), $('removeForm'), () => api(removing, { method: 'DELETE' }));
+    });
+
+    $('resetData').addEventListener('click', () => { problem($('resetForm'), ''); $('resetDialog').showModal(); });
+    $('resetForm').addEventListener('submit', event => {
+      event.preventDefault();
+      send($('resetDialog'), $('resetForm'), () => api('/api/reset', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }),
+      }), { from: '', to: '' }, false);
+    });
+
+    // --- тема ------------------------------------------------------------------
+    function showTheme() {
+      const dark = document.documentElement.dataset.theme === 'dark';
+      const label = dark ? 'Включить светлую тему' : 'Включить тёмную тему';
+      $('themeToggle').title = label;
+      $('themeToggle').setAttribute('aria-label', label);
+      document.querySelector('meta[name="theme-color"]').content = dark ? '#14271f' : '#193d31';
+    }
+    $('themeToggle').addEventListener('click', () => {
+      const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = theme;
+      try { localStorage.setItem('expim-theme', theme); } catch { /* хранилище запрещено: тема до закрытия страницы */ }
+      showTheme();
+    });
+    showTheme();
+
+    // --- вкладки и переключатели -----------------------------------------------
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    function activateTab(tab, moveFocus = false) {
+      for (const item of tabs) {
+        const selected = item === tab;
+        item.setAttribute('aria-selected', String(selected));
+        item.tabIndex = selected ? 0 : -1;
+        $(item.getAttribute('aria-controls')).hidden = !selected;
+      }
+      fitValues();
+      if (moveFocus) tab.focus();
+    }
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => activateTab(tab));
+      tab.addEventListener('keydown', event => {
+        const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        activateTab(tabs[next], true);
+      });
+    });
+    for (const group of document.querySelectorAll('.switch')) {
+      const buttons = [...group.children], panels = [...$(group.dataset.switch).children];
+      buttons.forEach((button, index) => button.addEventListener('click', () => {
+        buttons.forEach((item, at) => item.setAttribute('aria-pressed', String(at === index)));
+        panels.forEach((panel, at) => panel.classList.toggle('shown', at === index));
+      }));
+    }
+
+    tryLoad();
+  </script>
+</body>
+</html>
