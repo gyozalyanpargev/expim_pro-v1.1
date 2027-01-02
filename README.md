@@ -91,7 +91,6 @@ python -m pytest -q
 | `sql/analytics-report.sql` | Самостоятельный SQL-отчёт по товарам и площадкам |
 | `tests/test_dashboard.py` | Тесты |
 | `start.bat` | Запуск на Windows одним файлом |
-| [`CHANGES.md`](CHANGES.md) | Что исправлено после аудита |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Устройство, модель данных, развитие |
 | [`OPERATION_AND_AI.md`](OPERATION_AND_AI.md) | Интеграции, эксплуатация, работа с ИИ |
 
